@@ -196,7 +196,7 @@ class SplitWindow:
         pdf_path = Path(self.pdf_path.get())
         by_item = self.by_item.get()
         include_page_range = self.include_page_range.get()
-        folder_name = "CIIP_2026_by_Items" if by_item else "CIIP_2026_by_Chapters"
+        folder_name = "CIIP_Guide_2026_by_Items" if by_item else "CIIP_Guide_2026_by_Chapters"
         output_dir = pdf_path.parent / folder_name
         self.set_running(True)
         self.status.set("분할 중…")
