@@ -75,7 +75,7 @@ def build_split_ranges(rows, by_item):
     return ranges
 
 
-def split_pdf(pdf_path, output_dir, by_item=False, *, report=None):
+def split_pdf(pdf_path, output_dir, by_item=False, *, include_page_range=True, report=None):
     output_dir = Path(output_dir)
     if output_dir.exists():
         raise FileExistsError(f"저장 위치에 같은 이름의 폴더 또는 파일이 있습니다. {output_dir}")
@@ -92,7 +92,8 @@ def split_pdf(pdf_path, output_dir, by_item=False, *, report=None):
     filenames = set()
     for name, start, end in ranges:
         safe_name = re.sub(r'[\\/:*?"<>|]', "_", "_".join(name.split()))
-        filename = f"{safe_name}_{start}p_to_{end}p.pdf"
+        page_suffix = f"_{start}p_to_{end}p" if include_page_range else ""
+        filename = f"{safe_name}{page_suffix}.pdf"
         if filename.casefold() in filenames:
             raise ValueError(f"중복된 분할 파일명입니다. {filename}")
         filenames.add(filename.casefold())
@@ -130,6 +131,7 @@ class SplitWindow:
         self.root = root
         self.pdf_path = tk.StringVar(master=root)
         self.by_item = tk.BooleanVar(master=root, value=False)
+        self.include_page_range = tk.BooleanVar(master=root, value=True)
         self.status = tk.StringVar(master=root, value="PDF를 선택해 주세요.")
         self.events = Queue()
         self.running = False
@@ -162,6 +164,11 @@ class SplitWindow:
         self.item_button.grid(row=0, column=1, sticky=tk.W)
         ttk.Label(modes, text="점검 코드마다 별도 PDF로 저장").grid(row=1, column=1, sticky=tk.W, padx=(20, 0))
 
+        self.page_range_checkbox = ttk.Checkbutton(
+            frame, text="파일명에 페이지 범위 포함", variable=self.include_page_range
+        )
+        self.page_range_checkbox.pack(anchor=tk.W, pady=(10, 0))
+
         actions = ttk.Frame(frame)
         actions.pack(fill=tk.X, pady=(16, 12))
         self.start_button = ttk.Button(actions, text="분할 시작", command=self.start_split, state=tk.DISABLED, padding=(18, 7))
@@ -188,19 +195,24 @@ class SplitWindow:
     def start_split(self):
         pdf_path = Path(self.pdf_path.get())
         by_item = self.by_item.get()
+        include_page_range = self.include_page_range.get()
         folder_name = "CIIP_2026_by_Items" if by_item else "CIIP_2026_by_Chapters"
         output_dir = pdf_path.parent / folder_name
         self.set_running(True)
         self.status.set("분할 중…")
         mode = "점검항목별 분할" if by_item else "챕터별 분할"
         self.write_log(f"\n{mode} 시작\n원본 PDF: {pdf_path}\n저장 폴더: {output_dir}")
-        Thread(target=self.run_split, args=(pdf_path, output_dir, by_item)).start()
+        Thread(target=self.run_split, args=(pdf_path, output_dir, by_item, include_page_range)).start()
         self.root.after(60, self.read_events)
 
-    def run_split(self, pdf_path, output_dir, by_item):
+    def run_split(self, pdf_path, output_dir, by_item, include_page_range):
         try:
             total_pages, saved = split_pdf(
-                pdf_path, output_dir, by_item, report=lambda line: self.events.put(("log", line))
+                pdf_path,
+                output_dir,
+                by_item,
+                include_page_range=include_page_range,
+                report=lambda line: self.events.put(("log", line)),
             )
         except Exception as error:
             self.events.put(("error", f"{type(error).__name__}: {error}"))
@@ -236,7 +248,10 @@ class SplitWindow:
     def set_running(self, running):
         self.running = running
         state = ["disabled"] if running else ["!disabled"]
-        for button in (self.browse_button, self.chapter_button, self.item_button, self.start_button):
+        for button in (
+            self.browse_button, self.chapter_button, self.item_button,
+            self.page_range_checkbox, self.start_button,
+        ):
             button.state(state)
 
     def write_log(self, text):
